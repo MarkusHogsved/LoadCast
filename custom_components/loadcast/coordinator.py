@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import logging
 from typing import Any
 
@@ -38,6 +38,7 @@ from .const import (
     LOAD_MODE_COMPUTED,
     UPDATE_INTERVAL,
 )
+from .holidays import public_holidays
 from .model import (
     AdaptiveComponentModel,
     Prediction,
@@ -103,6 +104,8 @@ class LoadCastData:
     bias_7d_kwh: float | None = None
     error_days: list[dict[str, Any]] = field(default_factory=list)
     past: list[HourForecast] = field(default_factory=list)
+    # Public holidays within the horizon, forecast as weekend days
+    holidays: list[date] = field(default_factory=list)
 
 
 def _meters(subload: dict[str, Any]) -> list[str]:
@@ -126,6 +129,7 @@ class LoadCastCoordinator(DataUpdateCoordinator[LoadCastData]):
         self._models: dict[str, AdaptiveComponentModel | TransitionModel] = {}
         self._series: dict[str, list[Sample]] = {}
         self.meter_lags: dict[str, int] = {}
+        self._holidays: frozenset[date] = frozenset()
         self._last_fit_hour: datetime | None = None
         self._accuracy: tuple[float | None, float | None, list[dict[str, Any]]] = (
             None,
@@ -240,14 +244,22 @@ class LoadCastCoordinator(DataUpdateCoordinator[LoadCastData]):
             for name, samples in full.items()
         }
         tz = dt_util.get_default_time_zone()
+        country = self.hass.config.country
+        first = now.date() - timedelta(days=self.window_days + HISTORY_MARGIN_DAYS)
+        last = now.date() + timedelta(hours=self.horizon_hours + 24)
 
         def _fit() -> tuple[dict[str, AdaptiveComponentModel | TransitionModel], tuple]:
+            self._holidays = public_holidays(country, first, last)
             models: dict[str, AdaptiveComponentModel | TransitionModel] = {}
             for name, samples in self._series.items():
-                m = AdaptiveComponentModel(tz=tz, window_days=self.window_days)
+                m = AdaptiveComponentModel(
+                    tz=tz, window_days=self.window_days, holidays=self._holidays
+                )
                 m.fit(samples, now=now)
                 if not m.ready and name in markers:
-                    t = TransitionModel(tz=tz, window_days=self.window_days)
+                    t = TransitionModel(
+                        tz=tz, window_days=self.window_days, holidays=self._holidays
+                    )
                     t.fit(full[name], since=markers[name], now=now)
                     if t.ready:
                         models[name] = t
@@ -454,6 +466,9 @@ class LoadCastCoordinator(DataUpdateCoordinator[LoadCastData]):
             accuracy_yesterday_pct=acc,
             bias_7d_kwh=bias,
             error_days=days,
+            holidays=sorted(
+                self._holidays & {dt_util.as_local(h.start).date() for h in hours}
+            ),
         )
 
     def _compute_accuracy(
@@ -480,7 +495,9 @@ class LoadCastCoordinator(DataUpdateCoordinator[LoadCastData]):
                 if len(day_samples) < 23:  # 23 on DST days
                     complete = False
                     break
-                m = AdaptiveComponentModel(tz=tz, window_days=self.window_days)
+                m = AdaptiveComponentModel(
+                    tz=tz, window_days=self.window_days, holidays=self._holidays
+                )
                 m.fit(samples, now=day)
                 if not m.ready:
                     complete = False

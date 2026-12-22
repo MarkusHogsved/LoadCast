@@ -40,6 +40,7 @@ consumer's margins, not in the estimate.**
 custom_components/loadcast/
   model.py        pure Python, no HA imports: Sample, Prediction,
                   ComponentModel, AdaptiveComponentModel
+  holidays.py     public holidays (country from HA) as a set of dates
   coordinator.py  recorder statistics -> samples, refit hourly, weather
                   forecast, energy_between(), 7-day accuracy replay
   sensor.py       4 sensors (next 24 h, rest of today, next hour, error)
@@ -63,7 +64,8 @@ assets/           icon.svg + PNG renders
 
 - One model per component: base load = total − all sub-loads, plus each
   metered sub-load. Total = sum of components with `include_in_total`.
-- Hourly slots: hour of day × weekday/weekend, kernel-weighted across
+- Hourly slots: hour of day × weekday/weekend (public holidays count as
+  weekend, `holidays` library), kernel-weighted across
   neighbouring hours. Recency weights `0.5^(age_days / half_life)`.
 - Weighted least squares `kWh = a + b·T` per slot, with the slope shrunk
   towards the component's all-day slope. Predictions are clamped at ≥ 0.
@@ -135,7 +137,7 @@ Gotchas found so far:
   CHANGELOG section) when the manifest version changes on `main`.
 - Pushing tags directly from the earlier automation environment was
   blocked (403), which is why releases go through the workflow.
-- Released: 0.1.0 – 0.1.7. 0.1.8 adds replacing a sub-load's meter (`previous_sensors`). 0.1.7 adds `past` (forecast as issued per hour). 0.1.6 realigns late sub-load meters (Zaptec ~1 h)
+- Released: 0.1.0 – 0.1.8. 0.1.9 adds public holidays. 0.1.8 adds replacing a sub-load's meter (`previous_sensors`). 0.1.7 adds `past` (forecast as issued per hour). 0.1.6 realigns late sub-load meters (Zaptec ~1 h)
   and makes the base load energy-conserving instead of clipping at 0.
 - Commits have been authored as `Markus Hogsved <markus.hogsved@gmail.com>`.
 
@@ -153,5 +155,5 @@ Gotchas found so far:
   HA side calls it from `loadcast_varmepump_andring.yaml` when the heat pump
   starts while LoadCast still forecasts it as off.
 - v2 ideas only if accuracy data asks for it: quarter-hour statistics,
-  holiday calendar, gradient boosting behind the same interface.
+  gradient boosting behind the same interface.
 - Keep it small: no cloud, no heavy ML dependencies, works on Container/Core/OS.

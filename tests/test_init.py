@@ -391,3 +391,22 @@ async def test_replaced_meter_keeps_the_history(
     # The full history is there, not just the new meter's hours
     assert comps["heatpump"]["samples"] > 24 * 20
     assert comps["base"]["samples"] == comps["heatpump"]["samples"]
+
+
+async def test_public_holiday_in_the_forecast(hass: HomeAssistant, setup_entry) -> None:
+    """Monday 12 October is a holiday in Spain, not in Sweden."""
+    coordinator = setup_entry.runtime_data
+    monday = datetime(2026, 10, 12, tzinfo=TZ)
+    totals = {}
+    for country, expected in (("SE", []), ("ES", ["2026-10-12"])):
+        hass.config.country = country
+        coordinator._last_fit_hour = None
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        attrs = hass.states.get("sensor.loadcast_forecast_next_24_h").attributes
+        assert attrs["holidays"] == expected
+        totals[country] = coordinator.energy_between(
+            monday, monday + timedelta(days=1), components=["base"]
+        )
+    # The house uses more at home on days off
+    assert totals["ES"] > totals["SE"]

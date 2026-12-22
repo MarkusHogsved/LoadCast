@@ -378,3 +378,30 @@ def test_meters_with_different_lags_are_aligned_before_the_hand_over():
     raw = hand_over(old, new)
     shifted = shift_meter(raw, detect_meter_lag(total, raw))
     assert any(v != load.get(t) for t, v in shifted.items())
+
+
+def test_holiday_is_forecast_and_learned_as_a_weekend_day():
+    # Weekdays 1 kWh/h, days off 2 kWh/h. 2026-09-24 is a Thursday.
+    holiday = datetime(2026, 9, 24, tzinfo=TZ)
+    past_holiday = datetime(2026, 9, 16, tzinfo=TZ)  # a Wednesday
+    start = datetime(2026, 9, 1, tzinfo=TZ)
+    days_off = frozenset({holiday.date(), past_holiday.date()})
+    samples = [
+        Sample(
+            t,
+            2.0
+            if t.astimezone(TZ).weekday() >= 5 or t.astimezone(TZ).date() in days_off
+            else 1.0,
+        )
+        for t in hours(23, start)
+    ]
+    plain = AdaptiveComponentModel(tz=TZ)
+    aware = AdaptiveComponentModel(tz=TZ, holidays=days_off)
+    plain.fit(samples, now=holiday)
+    aware.fit(samples, now=holiday)
+
+    # The holiday itself moves to the weekend level ...
+    assert day_total(aware, holiday) > day_total(plain, holiday) + 6
+    # ... and the past one no longer lifts ordinary weekdays.
+    friday = holiday + timedelta(days=1)
+    assert day_total(aware, friday) < day_total(plain, friday)

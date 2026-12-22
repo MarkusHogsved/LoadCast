@@ -79,7 +79,8 @@ Deliberately simple, explainable and testable. One model per component
   (`statistics_during_period`, `change`), plus hourly mean outdoor temperature.
   Long-term statistics exist for any `total_increasing` sensor and survive the
   recorder purge.
-- **Slots**: hour of day × day type (weekday / weekend). Configurable later.
+- **Slots**: hour of day × day type (weekday / weekend; public holidays count as
+  weekend since 0.1.9). Configurable later.
 - **Fit per slot**: weighted least squares `kWh = a + b · T` over the history
   window, weights `w = 0.5^(age_days / half_life)`. If temperature variance in
   the window is too small to estimate `b` reliably, fall back to `b = 0`
@@ -97,8 +98,8 @@ Deliberately simple, explainable and testable. One model per component
 - **Uncertainty**: per slot, weighted residual quantiles → P10 / P90.
 - **15-min output**: hourly prediction spread evenly over its quarters (v1).
 
-Upgrade path (v2+): quarter-hour statistics from short-term stats, holiday
-calendar, gradient-boosted model behind the same interface. Only if v1 accuracy
+Upgrade path (v2+): quarter-hour statistics from short-term stats,
+gradient-boosted model behind the same interface. Only if v1 accuracy
 data shows a need.
 
 ## 7. Outputs

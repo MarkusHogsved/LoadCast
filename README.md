@@ -42,6 +42,8 @@ LoadCast learned the new level within days.
 - Separate models for metered sub-loads (heat pump, EV charger, pool …);
   each can be excluded from the total (e.g. EV charging you plan elsewhere)
 - Outdoor temperature from history, hourly weather forecast for the future
+- Public holidays are forecast as weekend days (country from Home Assistant's
+  general settings)
 - P10 / P90 uncertainty band
 - Daily forecast-vs-actual accuracy sensor
 - `loadcast.get_forecast` service for "how much until …?" questions
@@ -84,7 +86,7 @@ It uses up to 28 days by default.
 
 | Entity | Meaning |
 |---|---|
-| `sensor.loadcast_forecast_next_24_h` | kWh over the next 24 h. Attribute `forecast` holds the hourly forecast (`period_start`, `kwh`, `kwh_p10`, `kwh_p90`); `components` shows each model's memory, temperature slope and 24 h total. |
+| `sensor.loadcast_forecast_next_24_h` | kWh over the next 24 h. Attribute `forecast` holds the hourly forecast (`period_start`, `kwh`, `kwh_p10`, `kwh_p90`); `holidays` lists weekday public holidays in it; `components` shows each model's memory, temperature slope and 24 h total. |
 | `sensor.loadcast_forecast_rest_of_today` | kWh from now until midnight |
 | `sensor.loadcast_forecast_next_hour` | kWh over the next 60 minutes |
 | `sensor.loadcast_forecast_error_yesterday` | Diagnostic: yesterday's day-ahead error in %, attributes `bias_7d_kwh`, `bias_days` (days behind the bias) and the last 7 days' forecast vs actual |
