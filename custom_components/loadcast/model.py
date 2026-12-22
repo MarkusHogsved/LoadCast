@@ -10,7 +10,8 @@ and the forecasts are summed by the caller.
 Design (see SPEC.md §6):
 
 * **Slots** – an hour's expected level depends on the local hour of day and
-  the day type (weekday / weekend). Instead of hard slot buckets we use a
+  the day type (weekday / weekend, where a public holiday counts as a
+  weekend day). Instead of hard slot buckets we use a
   kernel: samples from the same hour count fully, neighbouring hours and the
   other day type count partially. This keeps sparse slots (weekend hours with
   only a handful of samples) from becoming noisy.
@@ -29,7 +30,7 @@ Design (see SPEC.md §6):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 import math
 
 # --- Tunables (defaults chosen from backtests on real data, see tests) ------
@@ -127,6 +128,11 @@ def reconcile_residual(hours: list[datetime], residual: list[float]) -> list[flo
     return out
 
 
+def is_day_off(local: datetime, holidays: frozenset[date]) -> bool:
+    """Weekend or public holiday, for a local time."""
+    return local.weekday() >= 5 or local.date() in holidays
+
+
 @dataclass(frozen=True)
 class Sample:
     """One hour of measured energy for a component."""
@@ -164,6 +170,7 @@ class ComponentModel:
     half_life_days: float = DEFAULT_HALF_LIFE_DAYS
     window_days: int = DEFAULT_WINDOW_DAYS
     use_temperature: bool = True
+    holidays: frozenset[date] = field(default=frozenset(), repr=False)
 
     # Fitted state
     slope_kwh_per_c: float = 0.0
@@ -193,7 +200,7 @@ class ComponentModel:
             points.append(
                 _Point(
                     hour=local.hour,
-                    weekend=local.weekday() >= 5,
+                    weekend=is_day_off(local, self.holidays),
                     kwh=max(s.kwh, 0.0),
                     temp_c=s.temp_c
                     if (s.temp_c is not None and math.isfinite(s.temp_c))
@@ -304,7 +311,7 @@ class ComponentModel:
         """
         local = start.astimezone(self.tz)
         intercept, mean_temp, r10, r90 = self._slot_stats(
-            local.hour, local.weekday() >= 5
+            local.hour, is_day_off(local, self.holidays)
         )
         t = temp_c if temp_c is not None else mean_temp
         mean = intercept + self.slope_kwh_per_c * t
@@ -338,6 +345,7 @@ class AdaptiveComponentModel:
     eval_days: int = 3
     window_days: int = DEFAULT_WINDOW_DAYS
     use_temperature: bool = True
+    holidays: frozenset[date] = field(default=frozenset(), repr=False)
 
     half_life_days: float = DEFAULT_HALF_LIFE_DAYS
     # Whether the chosen model uses temperature. Decided per fit from
@@ -368,6 +376,7 @@ class AdaptiveComponentModel:
             half_life_days=half_life,
             window_days=self.window_days,
             use_temperature=use_temperature,
+            holidays=self.holidays,
         )
 
     def fit(self, samples: list[Sample], now: datetime) -> None:
@@ -466,6 +475,7 @@ class TransitionModel:
 
     tz: tzinfo
     window_days: int = DEFAULT_WINDOW_DAYS
+    holidays: frozenset[date] = field(default=frozenset(), repr=False)
     base: AdaptiveComponentModel | None = field(default=None, repr=False)
     shift_kwh: float = 0.0
     extra_kwh: float = 0.0
@@ -478,7 +488,9 @@ class TransitionModel:
         old = [s for s in samples if s.start < since]
         new = [s for s in samples if since <= s.start <= now]
         self.new_samples = len(new)
-        base = AdaptiveComponentModel(tz=self.tz, window_days=self.window_days)
+        base = AdaptiveComponentModel(
+            tz=self.tz, window_days=self.window_days, holidays=self.holidays
+        )
         base.fit(old, now=since)
         self.base = base if base.ready else None
         if self.base is not None:

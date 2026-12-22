@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.9
+
+- Public holidays count as weekend days, both when learning and when
+  forecasting, so Christmas Eve on a Thursday is no longer forecast as a
+  working day. The country comes from Home Assistant's general settings;
+  Christmas Eve, New Year's Eve and Midsummer Eve are included for Sweden.
+  Only nation-wide holidays, and without a country nothing changes. In the
+  author's house the base load is about 51 kWh on weekend days and 42 kWh on
+  weekdays (four weeks, away days left out).
+- New attribute `holidays` on the 24 h forecast sensor: the weekday
+  holidays within the forecast horizon.
+- New requirement: the `holidays` package, the one Home Assistant's own
+  Workday integration uses.
+
 ## 0.1.8
 
 - Options: *Replace a sub-load's meter*. The old meter joins

@@ -99,6 +99,8 @@ def _forecast_attrs(c: LoadCastCoordinator) -> dict[str, Any]:
             }
             for name, info in data.components.items()
         },
+        # Weekday public holidays in the forecast, treated as weekend days
+        "holidays": [d.isoformat() for d in data.holidays],
         "ready": data.ready,
         "uncertain": bool(data.uncertain_components),
         "uncertain_components": data.uncertain_components,
